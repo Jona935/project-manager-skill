@@ -1,59 +1,59 @@
-# project-manager
+# project-manager-skill
 
-A Claude Code skill that acts as an intelligent project orchestrator. It reasons, investigates, selects agents, and manages context across sessions — it does **not** write code.
+Two Claude Code skills that work together to orchestrate projects and preserve context across sessions.
 
-## What it does
+| Skill | What it does |
+|-------|-------------|
+| `project-manager` | Intelligent orchestrator: selects agents, manages the team, drives phases |
+| `context-keeper` | Memory guardian: captures procedural memory, negative memory, and session state |
 
-- Onboards projects in 4 questions or fewer
-- Detects your tech stack by reading config files (`package.json`, `pyproject.toml`, `Cargo.toml`, etc.)
-- Selects and justifies the right agent team for your stack and session goal
-- Generates context snapshots so long sessions can resume without losing thread
-- Builds a shared knowledge base of patterns, solutions, and decisions across projects
+Neither skill writes code. They manage who does, and remember how.
+
+---
 
 ## Installation
 
-**Requirements**: Claude Code CLI, bash (Git Bash on Windows works)
+**Requirements**: Claude Code CLI, bash (Git Bash on Windows works), Node.js
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/project-manager-skill.git
+git clone https://github.com/Jona935/project-manager-skill.git
 cd project-manager-skill
 bash install.sh
 ```
 
-That's it. The installer:
-1. Copies `skills/project-manager.md` → `~/.claude/skills/project-manager/SKILL.md`
-2. Creates `~/.claude/projects/shared-kb/` with `patterns/`, `solutions/`, `decisions/`
+The installer copies both skills to `~/.claude/skills/` and creates `~/.claude/projects/shared-kb/`.
 
-## Usage
+For the hooks (auto-reminders on file edits), add the configuration shown by the installer to your `~/.claude/settings.json`, or run `/update-config` in Claude Code.
 
-Start a new project session:
+---
+
+## project-manager
+
+Orchestrates your project without writing code.
+
 ```
 /project-manager
 ```
 
-Resume a previous session by name:
+Resume a previous session:
 ```
 /project-manager resume my-project
 ```
 
-## How it works
-
-The skill runs 5 phases:
+**5-phase workflow:**
 
 | Phase | What happens |
 |-------|-------------|
-| **1 — Onboarding** | 4 questions: name, existing code path, assets, session goal |
-| **2 — Agent selection** | Detects stack, selects agents, asks for your approval |
+| **1 — Onboarding** | Loads context-keeper snapshot, asks 4 questions: name, path, assets, session goal |
+| **2 — Agent selection** | Detects stack from config files, selects agents, waits for your approval |
 | **3 — Context snapshot** | Saves state to `~/.claude/projects/shared-kb/[project]/context-[date].md` |
-| **4 — Active orchestration** | Dispatches agents with precise instructions, escalates when needed |
-| **5 — Knowledge base** | Saves patterns, solutions, and decisions before session ends |
+| **4 — Active orchestration** | Dispatches agents with precise mandates, escalates on failures |
+| **5 — Knowledge base** | Invokes context-keeper to save snapshot, then saves patterns/solutions/decisions |
 
-### Agent selection matrix
+**Agent selection matrix:**
 
-The skill always includes `planner` + `code-reviewer` and adds agents based on your stack:
-
-| Stack | Agents added |
-|-------|-------------|
+| Stack | Agents added automatically |
+|-------|---------------------------|
 | TypeScript / JS | `typescript-reviewer` |
 | React / Next.js | `typescript-reviewer`, `e2e-runner` |
 | Python | `python-reviewer` |
@@ -64,31 +64,82 @@ The skill always includes `planner` + `code-reviewer` and adds agents based on y
 | Kotlin | `kotlin-reviewer`, `build-error-resolver` |
 | Database (Prisma/SQL) | `database-reviewer` |
 
-Additional agents are added based on session needs (architecture, TDD, security, E2E, etc.).
+---
 
-### Resuming sessions
+## context-keeper
 
-Context snapshots are saved at:
+Preserves the 4 types of memory that matter most:
+
+1. **Procedural memory** — patterns, conventions, tool choices made this session
+2. **Negative memory** — approaches discarded, paths that failed, restrictions discovered *(always present in every snapshot)*
+3. **Active state** — current task, modified files, pending decisions
+4. **Conversation thread** — session objective, key user quotes, next 3 steps
+
 ```
-~/.claude/projects/shared-kb/[project-name]/context-YYYY-MM-DD.md
+/context-keeper          — choose: save, restore, or both
+/context-keeper save     — save current snapshot immediately
 ```
 
-When the conversation grows long, the skill will proactively warn you and instruct you to open a new session with `/project-manager resume [project-name]`.
+**Snapshots are saved at:**
+```
+~/.claude/projects/shared-kb/[project-name]/context-YYYY-MM-DD-HH.md
+```
+
+**Auto mode**: at session start, context-keeper silently loads the most recent snapshot (< 7 days old) and confirms: *"Retomando [project] — última sesión: [date]."*
+
+**Alert signals**: context-keeper monitors the session and pauses if it detects:
+- A question about to be asked that was already answered
+- An approach about to be proposed that was already rejected
+- A naming convention being violated
+- Working code about to be overwritten without confirmation
+- Signs of context compression (shorter, vaguer responses)
+
+**Hooks (aggressive mode):**
+- **Stop hook**: fires after every response → terminal reminder to save context
+- **PostToolUse hook**: fires after Write/Edit → after 3 file modifications, injects a save reminder into Claude's context
+
+---
+
+## How they work together
+
+```
+Session start
+  └─ project-manager detects project
+       └─ context-keeper loads last snapshot silently
+
+During session
+  └─ project-manager dispatches agents
+       └─ context-keeper monitors for alert signals
+       └─ PostToolUse hook reminds to save after 3+ edits
+
+Session end
+  └─ project-manager triggers context-keeper save
+       └─ context-keeper writes snapshot with procedural + negative memory
+  └─ project-manager saves patterns/solutions/decisions to shared-kb
+  └─ Stop hook prints terminal reminder for next session
+```
+
+---
 
 ## Repository structure
 
 ```
 project-manager-skill/
 ├── skills/
-│   └── project-manager.md   # The skill (source of truth)
-├── install.sh               # Installer (bash, cross-platform)
+│   ├── project-manager.md         # project-manager skill
+│   ├── context-keeper.md          # context-keeper skill
+│   └── context-keeper-remind.js   # PostToolUse hook script
+├── install.sh                     # Installer (bash, cross-platform)
 ├── README.md
 └── CHANGELOG.md
 ```
 
-## What this skill does NOT do
+---
+
+## What these skills do NOT do
 
 - Write, edit, or delete code in your project
-- Integrate with external tools (Jira, Linear, Notion) — planned for future
-- Run a UI or dashboard
-- Act as an MCP server — planned for future
+- Integrate with Jira, Linear, Notion, or other PM tools *(planned)*
+- Version control snapshots with git *(planned)*
+- Delete snapshots automatically — you decide when to clean up
+- Replace ECC's `save-session` / `resume-session` — they complement them

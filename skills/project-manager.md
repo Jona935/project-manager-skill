@@ -31,6 +31,8 @@ When this command is invoked (without `resume`), execute the following phases in
 
 ## FASE 1 — Onboarding del Proyecto
 
+**Before asking anything**: invoke the `context-keeper` skill to load the most recent session snapshot for this project (if one exists). Do this silently — if a snapshot is found and loaded, confirm briefly: "Retomando [project] — última sesión: [date]." then proceed with onboarding. If no snapshot exists, continue normally.
+
 Ask the user these questions **one at a time** (don't dump all at once). Wait for each answer before asking the next.
 
 **Question 1**: "¿Cuál es el nombre y una breve descripción del proyecto?"
@@ -245,6 +247,10 @@ NO hacer: [explicit scope boundaries — what to exclude]
 ---
 
 ## FASE 5 — Knowledge Base al Cerrar Sesión
+
+**Before saving to shared-kb**: invoke `context-keeper` to save a full session snapshot. This captures procedural memory, negative memory, and the conversation thread — not just file state. Run: instruct the user to execute `/context-keeper save` before closing the session.
+
+Also monitor for long conversations (> 40 exchanges): if detected, invoke context-keeper proactively to save an intermediate snapshot and alert the user.
 
 Before the session ends (when user says they're done, or context compression is detected), extract and save:
 
